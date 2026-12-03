@@ -1,0 +1,29 @@
+{
+    "cold": {
+        "benchmark_duration_s": 364.01,
+        "iops": 164.83,
+        "latency_p50_ms": 9.39,
+        "latency_p95_ms": 81.98,
+        "latency_p99_ms": 167.79,
+        "postgres_read_p50_ms": 2.65,
+        "postgres_read_p95_ms": 18.19,
+        "postgres_read_p99_ms": 36.19,
+        "qdrant_read_p50_ms": 47.26,
+        "qdrant_read_p95_ms": 137.68,
+        "qdrant_read_p99_ms": 297.97,
+        "redis_read_p50_ms": 4.47,
+        "redis_read_p95_ms": 46.55,
+        "redis_read_p99_ms": 106.73,
+        "task_time_p50_ms": 355.14,
+        "task_time_p95_ms": 540.96,
+        "task_time_p99_ms": 699.43
+    },
+    "fio_iops": 142578,
+    "fio_latency_us": 1795.28216047,
+    "num_agents": 500,
+    "platform": "nirvana-abs-wdc1",
+    "tasks_per_agent": 20,
+    "timestamp": "2026-12-03T01:23:34.482277",
+    "total_operations": 60000,
+    "total_tasks": 10000
+}

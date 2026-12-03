@@ -278,6 +278,73 @@ Full per-run JSON and iostat logs for every scenario are in `ansible/results/{10
 - End-to-end durations do not improve over the main grid's io2 nodes despite 8× their vCPUs (4,263s at 1000×100 vs io2's 4,129–4,151s) — at 10 concurrent workers the LangChain loop, not storage, bounds throughput once the disk stops being the constraint.
 - The 56 ms Qdrant p99 at 1000×100 reflects 64 GB of page cache warming over a 71-minute run as well as the volume itself; the matched Nirvana node gets the identical advantage, which is the point of the pair.
 
+## us-wdc-1 region — the main grid on Nirvana ABS in a second region
+
+The same workload, playbook and VM shape as the main grid, run on Nirvana ABS in **us-wdc-1** (platform `nirvana-abs-wdc1`). The us-sva-2 (`nirvana-abs`) and AWS figures below are the existing main-grid results; nothing was re-run for them.
+
+| Platform | Region | Instance | Volume |
+|----------|--------|----------|--------|
+| nirvana-abs | us-sva-2 | n1-standard-4 (4 vCPU / 16 GB) | 256 GB ABS |
+| nirvana-abs-wdc1 | us-wdc-1 | n1-standard-4 (4 vCPU / 16 GB) | 256 GB ABS |
+| io2-32k / io2-64k / gp3-16k / gp3-3k | AWS | m6i.xlarge (4 vCPU / 16 GB) | 256 GB EBS |
+
+Run it:
+
+```bash
+export NIRVANA_LABS_API_KEY="..."
+cd terraform/us-wdc-1 && cp ../terraform.tfvars.example terraform.tfvars   # ssh_public_key + nirvana_project_id
+terraform init && terraform apply
+cd ../.. && ./scripts/run-all-us-wdc-1.sh        # 3 scenarios x 3 runs, about 2.5 hours
+terraform -chdir=terraform/us-wdc-1 destroy
+```
+
+### Raw disk floor (fio, same test as the main grid, one pass per run)
+
+| Platform | Measured IOPS | Mean latency |
+|----------|--------------:|-------------:|
+| nirvana-abs (us-sva-2) | 260k–313k | 0.82–0.99 ms |
+| **nirvana-abs-wdc1 (us-wdc-1)** | **114k–143k** (median 125k) | **1.8–2.3 ms** |
+| io2-64k | 40,339 | 6.3 ms |
+| io2-32k | 33,068 | 7.7 ms |
+| gp3-16k | 16,531 | 15.5 ms |
+| gp3-3k | 3,097 | 82.6 ms |
+
+### Cross-scenario summary — Qdrant p99 / task p99 / duration
+
+| Scenario | gp3-3k | gp3-16k | io2-32k | io2-64k | nirvana-abs (us-sva-2) | nirvana-abs-wdc1 (us-wdc-1) |
+|----------|--------|---------|---------|---------|------------------------|-----------------------------|
+| 100×10 r1 | 599 / 1345 / 61s | 175 / 651 / 43s | 140 / 556 / 40s | 140 / 567 / 40s | 170 / 542 / 36s | 626 / 940 / 38s |
+| 100×10 r2 | 581 / 1203 / 63s | 174 / 622 / 42s | 155 / 587 / 41s | 157 / 639 / 41s | 176 / 553 / 36s | 521 / 880 / 37s |
+| 100×10 r3 | 951 / 2360 / 62s | 173 / 696 / 43s | 156 / 600 / 43s | 149 / 595 / 42s | 182 / 564 / 36s | 461 / 907 / 37s |
+| 500×20 r1 | 370 / 816 / 427s | 166 / 576 / 413s | 151 / 559 / 401s | 141 / 553 / 395s | 167 / 485 / 343s | 298 / 699 / 364s |
+| 500×20 r2 | 392 / 842 / 446s | 170 / 585 / 418s | 162 / 579 / 413s | 166 / 579 / 413s | 170 / 497 / 351s | 281 / 700 / 365s |
+| 500×20 r3 | 369 / 828 / 433s | 179 / 609 / 430s | 163 / 591 / 420s | 160 / 600 / 424s | 169 / 501 / 351s | 278 / 686 / 360s |
+| 1000×10 r1 | 397 / 867 / 428s | 170 / 571 / 410s | 145 / 559 / 399s | 145 / 567 / 400s | 168 / 483 / 343s | 292 / 704 / 378s |
+| 1000×10 r2 | 368 / 806 / 432s | 184 / 611 / 432s | 163 / 594 / 420s | 166 / 601 / 422s | 169 / 502 / 352s | 302 / 701 / 367s |
+| 1000×100 r3 | 307 / 809 / 4271s | 147 / 760 / 4098s | 140 / 779 / 4129s | 140 / 771 / 4151s | 301 / 725 / 3484s | 406 / 819 / 3641s |
+
+Latencies in ms. r3 of the last scenario is 1000 agents × 100 tasks (100,000 tasks).
+
+### Qdrant per-query latency, p50 / p95 / p99 (ms)
+
+| Scenario (r1) | io2-64k | nirvana-abs (us-sva-2) | nirvana-abs-wdc1 (us-wdc-1) |
+|---------------|---------|------------------------|-----------------------------|
+| 100×10 | 66 / 117 / 140 | 94 / 145 / 170 | 50 / 127 / 626 |
+| 500×20 | 46 / 100 / 141 | 65 / 130 / 167 | 47 / 138 / 298 |
+| 1000×10 | 45 / 103 / 145 | 66 / 132 / 168 | 46 / 140 / 292 |
+| 1000×100 (r3) | 51 / 98 / 140 | 66 / 105 / 301 | 50 / 151 / 406 |
+
+### Key takeaways
+
+- **End-to-end, us-wdc-1 is second only to us-sva-2 in all 9 runs.** It finishes 4–14% faster than the best AWS platform in each run and 2–10% slower than us-sva-2.
+- **Raw disk floor is about half of us-sva-2 and three times the best AWS volume.** 114k–143k IOPS at about 2 ms, against 260k–313k at under 1 ms in us-sva-2 and 40k at 6.3 ms on io2.
+- **The median Qdrant query is as fast as io2 and faster than us-sva-2** (46–50 ms against 64–67 ms in us-sva-2 at 10,000 tasks).
+- **The tail is the weak spot.** Qdrant p99 is 278–626 ms in us-wdc-1, against 167–182 ms in us-sva-2 and 140–166 ms on io2 in the 1,000- and 10,000-task runs. Task p99 follows: 686–940 ms, behind us-sva-2 and behind every AWS platform except gp3-3k.
+- Redis and Postgres read p99 are in the same range on all three (us-wdc-1: Redis 74–112 ms, Postgres 28–36 ms).
+- One VM, one pass of nine runs on a shared production region; the us-sva-2 and AWS figures were measured earlier in the year.
+
+Result files: `ansible/results/<scenario>/nirvana-abs-wdc1-{benchmark,iostat}-{r1,r2,r3}.{json,log}`.
+
 ## Links
 
 - [Nirvana Labs](https://nirvanalabs.io)
